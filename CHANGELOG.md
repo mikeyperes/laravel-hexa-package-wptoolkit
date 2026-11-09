@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.3.21 - 2026-11-08
+
+- Support same-site admin and front-end login destinations through --redirect and click-time redirect_to, preserving atomic consumption and the 60-minute expiry.
+
 ## 3.3.20 - 2026-11-07
 
 - LOGIN-BUG-003: use the saved Toolkit administrator for default login selection, otherwise select the administrator with the lowest user ID. Explicit users still require the administrator role; successful login results include `wp_user`.

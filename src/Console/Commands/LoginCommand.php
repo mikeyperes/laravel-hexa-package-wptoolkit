@@ -13,6 +13,7 @@ class LoginCommand extends Command
         {domain : Exact site domain}
         {--system=wordpress : wordpress, cpanel, both, or whm}
         {--binding= : Previously resolved domain/server/account/install binding as JSON}
+        {--redirect= : Same-site WordPress URL or path after login}
         {--wp-user= : Explicit WordPress administrator}
         {--reseller= : Explicit WHM reseller}';
 
@@ -27,6 +28,10 @@ class LoginCommand extends Command
         }
 
         try {
+            $redirect = (string) $this->option('redirect');
+            if ($redirect !== '') {
+                $toolkit->normalizeWordPressLoginTarget('https://' . $domain, $redirect);
+            }
             $binding = $this->option('binding')
                 ? json_decode((string) $this->option('binding'), true, 32, JSON_THROW_ON_ERROR) : [];
             if (!is_array($binding) || ($binding && $this->host($binding['domain'] ?? '') !== $domain)) {
@@ -73,7 +78,7 @@ class LoginCommand extends Command
                     } else {
                         $links['wordpress'] = $toolkit->generateWordPressLoginUrlForInstall($server,
                             (int) $binding['install_id'], $binding['wp_path'], $binding['username'],
-                            $binding['site_url'], (string) $this->option('wp-user'));
+                            $binding['site_url'], (string) $this->option('wp-user'), $redirect);
                     }
                 }
             }
@@ -84,6 +89,8 @@ class LoginCommand extends Command
             }
             return $this->finish(['success' => collect($links)->every(fn (array $link): bool => (bool) ($link['success'] ?? false)),
                 'binding' => $binding, 'links' => $links]);
+        } catch (\InvalidArgumentException $e) {
+            return $this->finish(['success' => false, 'error' => $e->getMessage()]);
         } catch (\JsonException) {
             return $this->finish(['success' => false, 'error' => 'Invalid binding JSON.']);
         } catch (\Throwable $exception) {

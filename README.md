@@ -2,6 +2,8 @@
 
 ## Features
 
+- Use `wptoolkit:login <domain> --redirect=<full URL or path>` for one combined login-and-destination link in `links.wordpress.url`, with the resolved `target`. Full URLs must be on the same site. Root-relative paths target the front end or admin; bare paths retain legacy admin-relative behavior. Append `&redirect_to=<URL-encoded URL or path>` at click time to override the baked destination. WordPress validates it and restricts it to the same site, falling back to the baked target and then the dashboard. Links remain single use and expire after 60 minutes.
+
 - Reuses protected WHM connections to inventory WordPress installations and their owning accounts.
 - Generates one-click WordPress login links as the saved Toolkit administrator, falling back to the administrator with the lowest user ID. Explicitly requested users must be administrators. Successful results identify the selected account in `wp_user`.
 - Provides WP-CLI reads and writes, plugin/theme operations, media and taxonomy operations, backups and exact-site login generation.

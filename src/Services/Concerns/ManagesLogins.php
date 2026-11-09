@@ -46,6 +46,12 @@ trait ManagesLogins
             return ['success' => false, 'error' => 'A valid HTTPS WordPress site URL is required.'];
         }
 
+        try {
+            $target = $this->normalizeWordPressLoginTarget($siteUrl, $redirectPath);
+        } catch (\InvalidArgumentException $e) {
+            return ['success' => false, 'error' => $e->getMessage()];
+        }
+
         $this->generic->log('info', '[WpToolkit] generateWordPressLoginUrl', [
             'server'  => $server->name,
             'wp_path' => $wpPath,
@@ -76,9 +82,24 @@ add_action('init', function() {
     $wp_user = '__WP_USER__';
     $provided_token = (string) wp_unslash($_GET['hws_login_token']);
     if (!hash_equals($token, $provided_token)) return;
+    // Validate with WordPress and restrict even filtered allowed hosts to this site.
+    $validate = static function ($value, $fallback) {
+        if (!is_string($value) || $value === '') return $fallback;
+        $value = wp_validate_redirect($value, '');
+        if ($value === '') return $fallback;
+        $host = wp_parse_url($value, PHP_URL_HOST);
+        if ($host && strcasecmp($host, wp_parse_url(home_url(), PHP_URL_HOST)) !== 0) return $fallback;
+        return $value;
+    };
+    $target = $validate('__REDIRECT__', admin_url());
+    $target = $validate(isset($_GET['redirect_to']) ? wp_unslash($_GET['redirect_to']) : '', $target);
     if (time() > $expiry) {
         @unlink(__FILE__);
-        wp_die('Login link expired.');
+        if (is_user_logged_in()) { wp_safe_redirect($target); exit; }
+        wp_die('Login link expired.', 'Login link expired', [
+            'response' => 410, 'link_url' => wp_login_url($target),
+            'link_text' => 'Go to the login page',
+        ]);
     }
     $user = get_user_by('login', $wp_user);
     if (!$user || !in_array('administrator', (array) $user->roles, true)) {
@@ -89,7 +110,7 @@ add_action('init', function() {
     if (!@unlink(__FILE__)) wp_die('Login link already used or unavailable.');
     wp_set_auth_cookie($user->ID, true);
     wp_set_current_user($user->ID);
-    wp_safe_redirect(admin_url('__REDIRECT__'));
+    wp_safe_redirect($target);
     exit;
 }, 1);
 if (time() > __EXPIRY__) { @unlink(__FILE__); }
@@ -98,9 +119,7 @@ PHP;
         $muPlugin = str_replace('__TOKEN__', $token, $muPlugin);
         $muPlugin = str_replace('__EXPIRY__', (string) $expiry, $muPlugin);
         $muPlugin = str_replace('__WP_USER__', addslashes($wpUser), $muPlugin);
-        $safeRedirect = ltrim((string) preg_replace('#^https?://[^/]+#i', '', $redirectPath), '/');
-        $safeRedirect = (string) preg_replace('#^wp-admin/#', '', $safeRedirect);
-        $muPlugin = str_replace('__REDIRECT__', addslashes($safeRedirect), $muPlugin);
+        $muPlugin = str_replace('__REDIRECT__', addslashes($target), $muPlugin);
 
         $b64 = base64_encode($muPlugin);
         $escapedUser = escapeshellarg($username);
@@ -143,6 +162,10 @@ PHP;
         // admin-ajax is uncached and remains public when a custom wp-login slug is active.
         $loginUrl = $siteUrl . '/wp-admin/admin-ajax.php?action=hws_auto_login&hws_login_token=' . $token;
 
+        if ($redirectPath !== '') {
+            $loginUrl .= '&redirect_to=' . rawurlencode($target);
+        }
+
         $this->generic->log('info', '[WpToolkit] WordPress login URL generated', [
             'site' => $siteUrl, 'wp_user' => $wpUser, 'ttl' => $ttl,
         ]);
@@ -150,9 +173,39 @@ PHP;
         return [
             'success'    => true,
             'url'        => $loginUrl,
+            'target'     => $target,
             'expires_in' => $ttl,
             'wp_user'    => $wpUser,
         ];
+    }
+
+    /**
+     * Root-relative paths target the site; bare legacy paths target wp-admin.
+     * Reject external authorities before creating any login bootstrap.
+     */
+    public function normalizeWordPressLoginTarget(string $siteUrl, string $target): string
+    {
+        $siteUrl = rtrim($siteUrl, '/');
+        $target = trim($target);
+        if ($target === '') return $siteUrl . '/wp-admin/';
+        if (preg_match('/[\\\\\x00-\x20\x7f]/', $target) || str_starts_with($target, '//')) {
+            throw new \InvalidArgumentException('Redirect target must be a URL or path on the same WordPress site.');
+        }
+        if (!str_starts_with($target, '/') && !parse_url($target, PHP_URL_SCHEME)) {
+            $target = $siteUrl . (str_starts_with($target, 'wp-admin') ? '/' : '/wp-admin/') . $target;
+        } elseif (str_starts_with($target, '/')) {
+            $origin = parse_url($siteUrl);
+            $target = $origin['scheme'] . '://' . $origin['host']
+                . (isset($origin['port']) ? ':' . $origin['port'] : '') . $target;
+        }
+        $parts = parse_url($target);
+        if (!$parts || !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
+            || strcasecmp($parts['host'] ?? '', parse_url($siteUrl, PHP_URL_HOST)) !== 0
+            || isset($parts['user']) || isset($parts['pass'])
+            || ($parts['port'] ?? null) !== (parse_url($siteUrl, PHP_URL_PORT) ?: null)) {
+            throw new \InvalidArgumentException('Redirect target must be on the same WordPress site; another domain is not allowed.');
+        }
+        return $target;
     }
 
     /**
@@ -167,6 +220,7 @@ PHP;
         string $username,
         string $siteUrl,
         string $preferredUser = '',
+        string $redirectPath = '',
     ): array {
         $ssh = $this->getConnection($server);
         if (! ($ssh['success'] ?? false)) {
@@ -212,7 +266,7 @@ PHP);
                 return ['success' => false, 'error' => $admin['error'] ?? 'Could not resolve the intended administrator.'];
             }
 
-            return $this->generateWordPressLoginUrl($server, $wpPath, $username, $admin['wp_user'], $siteUrl);
+            return $this->generateWordPressLoginUrl($server, $wpPath, $username, $admin['wp_user'], $siteUrl, $redirectPath);
         } finally {
             $this->disconnectCachedConnection($server);
         }
