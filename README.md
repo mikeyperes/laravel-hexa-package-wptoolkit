@@ -22,3 +22,7 @@ Toolkit versions may return fullPath or a home-relative path from --info. Native
 ## Tests
 
 The focused NativeInstallPathTest and NativeWpCliCacheTest run through the consuming Laravel app's PHPUnit runner. They use fixtures and issue no site writes or emails.
+
+### Native plugin commands
+
+`wpCliRaw` uses the installation owner's native WP-CLI bootstrap, including plugin command registration for `help hws`. Invoke plugin commands directly through this method instead of nesting `WP_CLI::runcommand` in eval (which can require unavailable proc_open). Timeout overrides are restored after each call.

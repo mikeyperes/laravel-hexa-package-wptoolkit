@@ -14,10 +14,17 @@ trait RunsWpToolkitCommands
         }
 
         $connection = $ssh['connection'];
-        $wptBin = $this->shellBinary($connection, $server);
-        $escapedId = escapeshellarg((string) $installId);
-        $cmd = "{$wptBin} --wp-cli -instance-id {$escapedId} -- {$wpCliCommand} 2>&1";
+        // CRITICAL - see BUGLOG.md WPT-NATIVE-RAW-007.
+        // Run at the installation owner with a normal plugin bootstrap. Toolkit's
+        // wrapper omits plugin command registration, including `help hws`.
+        $native = $this->resolveNativeWpCli($server, $connection, $installId);
+        if (!($native['success'] ?? false)) {
+            return ['success' => false, 'message' => $native['message'], 'stdout' => ''];
+        }
+        $cmd = $native['command'] . ' ' . $wpCliCommand . ' 2>&1';
         $previousTimeout = $this->commandTimeoutSeconds();
+        $previousOverride = $this->commandTimeoutOverride;
+        $this->commandTimeoutOverride = max(10, $timeout ?? $previousTimeout);
         if ($timeout !== null && method_exists($connection, 'setTimeout')) {
             $connection->setTimeout(max(10, $timeout));
         }
@@ -25,6 +32,7 @@ trait RunsWpToolkitCommands
         try {
             $result = $this->runCommandWithExitCode($connection, $cmd);
         } finally {
+            $this->commandTimeoutOverride = $previousOverride;
             if ($timeout !== null && method_exists($connection, 'setTimeout')) {
                 $connection->setTimeout($previousTimeout);
             }

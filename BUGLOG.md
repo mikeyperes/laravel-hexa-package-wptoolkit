@@ -147,3 +147,10 @@ Toolkit package.
 - **Root cause:** The default lookup required a unique administrator and treated a saved Toolkit login as an explicit caller choice.
 - **Patch:** Track explicit caller intent separately. For defaults, retain a saved administrator or select one administrator ordered by ascending user ID. Explicit users must still be administrators. Successful results report `wp_user`.
 - **Guard:** The LOGIN-BUG-003 marker preserves explicit-user validation and confines automatic fallback to default selection. The requested live proof generates an unused link for wealthdefined.com.
+
+## WPT-NATIVE-RAW-007 (high): Toolkit raw commands omit plugin registration
+
+- Symptom: `help hws` cannot discover plugin commands; nested runcommand from eval attempts a forbidden proc_open.
+- Cause: raw commands used the Toolkit wrapper instead of the existing native owner-bound command.
+- Fix: resolve native WP-CLI for raw commands, preserving exit/refusal handling and scoped timeout override. Call plugin commands directly, without spawning WP-CLI inside PHP eval.
+- Guard: WPT-NATIVE-RAW-007 marker in RunsWpToolkitCommands.

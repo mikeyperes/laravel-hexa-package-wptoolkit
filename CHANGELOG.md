@@ -1,3 +1,7 @@
+# 3.3.22 - 2026-11-10
+
+- Execute raw WP-CLI through the existing native plugin-loaded runner with scoped timeouts.
+
 # Changelog
 
 ## 3.3.21 - 2026-11-08
