@@ -230,12 +230,21 @@ trait ManagesExternalAuthentication
             return $this->externalSuccessfulAuthenticationReport($report, $state);
         }
 
+        // Summary: Send one protected re-login for the exact eligible agent lease.
+        // Issue: The native-human-only transition stranded agent-owned profiles in NEEDS_LOGIN.
+        // Solution: Use the Worker-issued agent eligibility after confirming the stored binding.
+        // Test: test_needs_login_allows_one_agent_attempt_and_refuses_a_second
         $lease = is_array($state['lease'] ?? null) ? $state['lease'] : [];
-        $humanOwnerId = $lease['owner_id'] ?? null;
-        if (($state['state'] ?? null) !== 'HUMAN_CONTROL'
-            || ($lease['owner_type'] ?? null) !== 'human'
-            || ! is_string($humanOwnerId)
-            || preg_match('/^[A-Za-z0-9._:@-]{1,128}$/', $humanOwnerId) !== 1) {
+        $humanControl = ($state['state'] ?? null) === 'HUMAN_CONTROL'
+            && ($lease['owner_type'] ?? null) === 'human';
+        $agentRelogin = ($state['state'] ?? null) === 'NEEDS_LOGIN'
+            && (! isset($lease['owner_type']) || $lease['owner_type'] === 'agent');
+        $ownerId = $agentRelogin ? ($state['relogin_owner_id'] ?? null) : ($lease['owner_id'] ?? null);
+        if (($status['success'] ?? false) !== true
+            || ($state['profile'] ?? null) !== $profileId
+            || (! $humanControl && ! $agentRelogin)
+            || ! is_string($ownerId)
+            || preg_match('/^[A-Za-z0-9._:@-]{1,128}$/', $ownerId) !== 1) {
             $report['success'] = false;
             $report['login_credentials']['validation_status'] = 'blocked';
             $report['login_credentials']['blocker'] = 'The exact protected browser profile is not ready for an automatic login transition.';
@@ -245,10 +254,11 @@ trait ManagesExternalAuthentication
             return $report;
         }
 
+        $agentOwnerId = $agentRelogin ? $ownerId : 'wp-toolkit-protected-login';
         $result = $bridge->protectedLoginProfile(
             $profileId,
-            $humanOwnerId,
-            'wp-toolkit-protected-login',
+            $humanControl ? $ownerId : '',
+            $agentOwnerId,
             (string) $report['site_account_data']['wp_admin_url'],
             (string) $stored['username'],
             (string) $stored['password'],
@@ -256,6 +266,7 @@ trait ManagesExternalAuthentication
             ['Password'],
             ['Log In', 'Log in'],
             ['Log in with username and password'],
+            $agentRelogin,
         );
         $resultState = is_array($result['data'] ?? null) ? $result['data'] : [];
         $resultLease = is_array($resultState['lease'] ?? null) ? $resultState['lease'] : [];
@@ -264,7 +275,7 @@ trait ManagesExternalAuthentication
             || ($resultState['auth_verified'] ?? false) !== true
             || ($resultState['state'] ?? null) !== 'AGENT_CONTROL'
             || ($resultLease['owner_type'] ?? null) !== 'agent'
-            || ($resultLease['owner_id'] ?? null) !== 'wp-toolkit-protected-login') {
+            || ($resultLease['owner_id'] ?? null) !== $agentOwnerId) {
             $report['success'] = false;
             $report['login_credentials']['validation_status'] = 'blocked';
             $report['login_credentials']['blocker'] = 'Protected browser login did not produce verified authenticated evidence.';

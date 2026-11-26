@@ -3,6 +3,14 @@
 Permanent record of critical and high-severity defects in the reusable WP
 Toolkit package.
 
+## WPTOOLKIT-AUTH-001 — Protected re-login refused agent-owned external WordPress profiles
+
+- **Severity:** High.
+- **Symptom:** A trusted profile with a confirmed stored credential could not recover after its automation lease lost authentication.
+- **Root cause:** WP Toolkit recognized only native human ownership for protected login.
+- **Fix:** Use the exact Browser Worker agent eligibility receipt and keep the stored credential and site binding checks. Browser Worker spends the one attempt for that lease.
+- **Guard:** The external authentication unit test verifies acceptance once, refusal of the second attempt, and refusal without the stored binding or for a human-owned NEEDS_LOGIN state.
+
 ## WPTOOLKIT-BUG-003 — Words in site content turned successful commands into failures
 
 - **Severity:** High

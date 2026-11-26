@@ -109,8 +109,53 @@ class ExternalWordPressAuthenticationTest extends TestCase
         $this->assertNull($crossOrigin['login_credentials']['login_admin_url']);
         $this->assertSame('blocked', $crossOrigin['site_account_data']['authentication_disposition']);
     }
+
+    /** Exercise the Worker eligibility receipt without using a site or real credential. */
+    public function test_needs_login_allows_one_agent_attempt_and_refuses_a_second(): void
+    {
+        $origin = 'https://'.strtolower(bin2hex(random_bytes(8))).'.invalid';
+        $target = [
+            'canonical_origin' => $origin,
+            'wp_admin_url' => $origin.'/wp-admin',
+            'profile_id' => 'fixture-profile',
+        ];
+        $bridge = new ExternalAuthenticationWorkerFixture($target['profile_id']);
+        $service = new ExternalAuthenticationHarness(
+            new ExternalAuthenticationCredentialStore,
+            new ExternalAuthenticationProfileStore([[
+                'profile' => $target['profile_id'],
+                'site' => $origin,
+                'login_url' => $target['wp_admin_url'],
+                'trusted' => true,
+            ]]),
+            $bridge,
+        );
+        $this->assertFalse($service->authenticateExternalSite($target)['success']);
+        $this->assertSame(0, $bridge->attempts);
+        $this->assertTrue($service->bindExternalSiteAuthentication($target + [
+            'username' => bin2hex(random_bytes(8)),
+            'password' => bin2hex(random_bytes(16)),
+            'credential_binding_authorized' => true,
+        ])['success']);
+
+        $bridge->ownerType = 'human';
+        $this->assertFalse($service->authenticateExternalSite($target)['success']);
+        $this->assertSame(0, $bridge->attempts);
+
+        $bridge->ownerType = 'agent';
+        $first = $service->authenticateExternalSite($target);
+        $this->assertTrue($first['success']);
+        $this->assertSame('authenticated', $first['site_account_data']['authentication_disposition']);
+        $this->assertSame(1, $bridge->attempts);
+
+        $second = $service->authenticateExternalSite($target);
+        $this->assertFalse($second['success']);
+        $this->assertSame('blocked', $second['login_credentials']['validation_status']);
+        $this->assertSame(1, $bridge->attempts);
+    }
 }
 
+/** Exercise the external authentication service without its production integrations. */
 class ExternalAuthenticationHarness
 {
     use ManagesExternalAuthentication;
@@ -118,6 +163,7 @@ class ExternalAuthenticationHarness
     public function __construct(
         private ExternalAuthenticationCredentialStore $credentials,
         private ExternalAuthenticationProfileStore $profiles,
+        private ?ExternalAuthenticationWorkerFixture $bridge = null,
     ) {}
 
     protected function externalCredentialService(): object
@@ -128,6 +174,12 @@ class ExternalAuthenticationHarness
     protected function externalBrowserProfileRepository(): object
     {
         return $this->profiles;
+    }
+
+    /** Supply the local Worker test double. */
+    protected function externalBrowserWorkerBridge(): object
+    {
+        return $this->bridge;
     }
 }
 
@@ -159,5 +211,52 @@ class ExternalAuthenticationProfileStore
     public function accounts(): array
     {
         return $this->accounts;
+    }
+}
+
+/** Mirror the Worker status contract for one eligible recovery lease. */
+class ExternalAuthenticationWorkerFixture
+{
+    public int $attempts = 0;
+
+    public string $ownerType = 'agent';
+
+    /** Pin the fake response to the exact requested profile. */
+    public function __construct(private string $profile) {}
+
+    /** Keep the session in NEEDS_LOGIN while withdrawing eligibility after the first attempt. */
+    public function status(string $profile): array
+    {
+        return ['success' => $profile === $this->profile, 'data' => [
+            'profile' => $this->profile,
+            'state' => 'NEEDS_LOGIN',
+            'lease' => ['owner_type' => $this->ownerType, 'owner_id' => 'fixture-owner'],
+            'relogin_owner_id' => $this->attempts === 0 ? 'fixture-owner' : null,
+        ]];
+    }
+
+    /** Accept one correctly scoped protected submission and return verified ownership. */
+    public function protectedLoginProfile(
+        string $profile,
+        string $humanOwner,
+        string $agentOwner,
+        string $url,
+        string $username,
+        string $password,
+        array $usernameLabels,
+        array $passwordLabels,
+        array $submitNames,
+        array $revealNames,
+        bool $agentRelogin,
+    ): array {
+        $this->attempts++;
+        return ['success' => $profile === $this->profile && $agentRelogin && $humanOwner === '' && $agentOwner === 'fixture-owner'
+            && $username !== '' && $password !== '', 'data' => [
+                'profile' => $this->profile,
+                'state' => 'AGENT_CONTROL',
+                'auth_verified' => true,
+                'auth_checked_at' => '2026-01-01T00:00:00Z',
+                'lease' => ['owner_type' => 'agent', 'owner_id' => $agentOwner],
+            ]];
     }
 }

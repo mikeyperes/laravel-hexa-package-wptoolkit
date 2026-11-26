@@ -1,3 +1,7 @@
+# 3.3.23 - 2026-11-25
+
+- Allow one protected re-login for an eligible exact agent lease in NEEDS_LOGIN using the stored external WordPress binding (WPTOOLKIT-AUTH-001).
+
 # 3.3.22 - 2026-11-10
 
 - Execute raw WP-CLI through the existing native plugin-loaded runner with scoped timeouts.
