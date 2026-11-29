@@ -56,7 +56,9 @@ class WordPressLoginUrlGenerationTest extends TestCase
         $plugin = base64_decode($matches[1] ?? '', true);
         $this->assertIsString($plugin);
         $this->assertStringContainsString('hash_equals($token, $provided_token)', $plugin);
-        $this->assertStringContainsString("admin_url('post.php?post=42&action=edit')", $plugin);
+        $this->assertStringContainsString("\$validate('https://example.com/wp-admin/post.php?post=42&action=edit', admin_url())", $plugin);
+        $this->assertStringContainsString('wp_validate_redirect($value,', $plugin);
+        $this->assertStringContainsString("wp_parse_url(home_url(), PHP_URL_HOST)", $plugin);
         $this->assertStringNotContainsString("provided_token)) {\n        @unlink", $plugin);
     }
 

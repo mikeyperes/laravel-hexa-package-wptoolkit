@@ -43,7 +43,7 @@ class WpCliCommandEscapingTest extends TestCase
         $this->assertTrue($result['success']);
         $tagCommand = collect($harness->commands)->first(fn (string $command) => str_contains($command, '-- eval-file'));
         $this->assertNotNull($tagCommand);
-        $this->assertStringContainsString("-- eval-file '/tmp/.hexa_wp_tags_", $tagCommand);
+        $this->assertStringContainsString("-- eval-file '/home/fixture/public_html/.hexa_wp_tags_", $tagCommand);
         $this->assertStringNotContainsString('$CODE', $tagCommand);
     }
 
@@ -57,7 +57,8 @@ class WpCliCommandEscapingTest extends TestCase
         $this->assertTrue($result['success']);
         $postCommand = collect($harness->commands)->first(fn (string $command) => str_contains($command, '-- post create'));
         $this->assertNotNull($postCommand);
-        $this->assertStringContainsString("'/tmp/.hexa_wp_post_", $postCommand);
+        $this->assertStringContainsString("'/home/fixture/public_html/.hexa_wp_post_", $postCommand);
+        $this->assertSame([$content], array_values($harness->stagedFiles));
         $this->assertStringNotContainsString('HEXAEOF', $postCommand);
         $this->assertStringNotContainsString('must-not-run', $postCommand);
         $this->assertStringNotContainsString('--post_content=', $postCommand);
@@ -86,6 +87,9 @@ class WpCliHarness
      * @var array<int, string>
      */
     public array $commands = [];
+
+    /** @var array<string, string> */
+    public array $stagedFiles = [];
 
     public int $forcedExitCode = 0;
 
@@ -127,8 +131,15 @@ class WpCliHarness
         return false;
     }
 
+    protected function resolveInstallPath(WhmServer $server, SSH2|LocalShellConnection $connection, int $installId): ?string
+    {
+        return '/home/fixture/public_html';
+    }
+
     protected function stageWpCliTempFile(SSH2|LocalShellConnection $connection, string $path, string $contents): ?string
     {
+        $this->stagedFiles[$path] = $contents;
+
         return null;
     }
 

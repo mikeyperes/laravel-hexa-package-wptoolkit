@@ -1,3 +1,7 @@
+# 3.3.25 - 2026-11-28
+
+- Update the WP-CLI and one-click login tests to match the current install-path, CLI PHP, and redirect behavior.
+
 # 3.3.24 - 2026-11-28
 
 - Fetch and check public media through Hexa Core before staging it for WordPress import.

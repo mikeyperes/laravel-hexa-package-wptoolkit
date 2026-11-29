@@ -14,7 +14,7 @@ class NativeWpCliOwnerTest extends TestCase
         $this->assertSame("sudo -n -u 'example' -- '/opt/php/bin/php' '/usr/local/bin/wp' --path='/home/example/public html'", $harness->command());
 
         $harness->uid = '1001';
-        $this->assertSame("'/usr/local/bin/wp' --path='/home/example/public html'", $harness->command());
+        $this->assertSame("'/opt/php/bin/php' '/usr/local/bin/wp' --path='/home/example/public html'", $harness->command());
 
         $harness->uid = '0';
         $harness->owner = 'root';
@@ -50,7 +50,7 @@ class NativeWpCliOwnerHarness
         $output = match (true) {
             $command === 'id -u' => $this->uid,
             str_starts_with($command, 'stat -c %U -- ') => $this->owner,
-            str_starts_with($command, 'php -r ') => $this->phpBinary,
+            str_contains($command, ' -r ') && str_contains($command, 'PHP_SAPI') => $this->phpBinary,
             default => '',
         };
 
