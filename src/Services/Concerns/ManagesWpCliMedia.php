@@ -309,64 +309,7 @@ public function wpCliImportLocalMediaFile(WhmServer $server, int $installId, str
         $tmpDir = rtrim($installPath, "/") . "/.hexa-import-" . uniqid();
         $tmpFile = $tmpDir . "/" . $targetFilename;
 
-        if ($connection instanceof LocalShellConnection) {
-            $stageCommand = "mkdir -p " . escapeshellarg($tmpDir)
-                . " && test -r " . escapeshellarg($sourcePath)
-                . " && cp -f " . escapeshellarg($sourcePath) . " " . escapeshellarg($tmpFile)
-                . " && chmod 644 " . escapeshellarg($tmpFile)
-                . " 2>&1";
-            $copy = $this->runCommandWithExitCode(
-                $connection,
-                $this->localFilesystemCommand($connection, $stageCommand)
-            );
-        } else {
-            $mkdir = $this->runCommandWithExitCode($connection, "mkdir -p " . escapeshellarg($tmpDir) . " 2>&1");
-            $put = false;
-            $putMessage = "";
-            if (($mkdir["exit_code"] ?? 1) === 0 && is_file($sourcePath) && is_readable($sourcePath)) {
-                $contents = file_get_contents($sourcePath);
-                if ($contents !== false) {
-                    $encoded = base64_encode($contents);
-                    $base64Path = $tmpFile . ".b64";
-                    $reset = $this->runCommandWithExitCode($connection, ": > " . escapeshellarg($base64Path) . " 2>&1");
-                    if (($reset["exit_code"] ?? 1) === 0) {
-                        $put = true;
-                        foreach (str_split($encoded, 60000) as $chunk) {
-                            $chunkWrite = $this->runCommandWithExitCode($connection, "printf %s " . escapeshellarg($chunk) . " >> " . escapeshellarg($base64Path) . " 2>&1");
-                            if (($chunkWrite["exit_code"] ?? 1) !== 0) {
-                                $put = false;
-                                $putMessage = $chunkWrite["clean_output"] ?: ($chunkWrite["raw_output"] ?: "remote base64 chunk write failed");
-                                break;
-                            }
-                        }
-                        if ($put) {
-                            $decode = $this->runCommandWithExitCode(
-                                $connection,
-                                "base64 -d " . escapeshellarg($base64Path) . " > " . escapeshellarg($tmpFile)
-                                    . " && rm -f " . escapeshellarg($base64Path)
-                                    . " && chmod 644 " . escapeshellarg($tmpFile)
-                                    . " 2>&1"
-                            );
-                            $put = (($decode["exit_code"] ?? 1) === 0);
-                            if (!$put) {
-                                $putMessage = $decode["clean_output"] ?: ($decode["raw_output"] ?: "remote base64 decode failed");
-                            }
-                        }
-                    } else {
-                        $putMessage = $reset["clean_output"] ?: ($reset["raw_output"] ?: "remote base64 stage file could not be created");
-                    }
-                } else {
-                    $putMessage = "source file could not be read";
-                }
-            } else {
-                $putMessage = $mkdir["clean_output"] ?: ($mkdir["raw_output"] ?: "remote staging directory could not be created");
-            }
-            $copy = [
-                "exit_code" => $put ? 0 : 1,
-                "clean_output" => $put ? "" : ($putMessage ?: "remote file staging failed"),
-                "raw_output" => $put ? "" : ($putMessage ?: "remote file staging failed"),
-            ];
-        }
+        $copy = $this->stageLocalMediaFile($connection, $sourcePath, $tmpDir, $tmpFile);
         $fileSize = trim($this->execWithConnection(
             $connection,
             $this->localFilesystemCommand($connection, "stat -c%s " . escapeshellarg($tmpFile) . " 2>/dev/null || echo 0")
@@ -487,5 +430,67 @@ public function wpCliImportLocalMediaFile(WhmServer $server, int $installId, str
             "source_path" => $sourcePath,
         ]);
         return ["success" => false, "message" => "wp-cli media import failed: " . \Illuminate\Support\Str::limit($cleanOutput ?: "unknown error", 300)];
+    }
+
+    protected function stageLocalMediaFile(SSH2|LocalShellConnection $connection, string $sourcePath, string $directory, string $file): array
+    {
+        if ($connection instanceof LocalShellConnection) {
+            $stageCommand = "mkdir -p " . escapeshellarg($directory)
+                . " && test -r " . escapeshellarg($sourcePath)
+                . " && cp -f " . escapeshellarg($sourcePath) . " " . escapeshellarg($file)
+                . " && chmod 644 " . escapeshellarg($file)
+                . " 2>&1";
+            return $this->runCommandWithExitCode(
+                $connection,
+                $this->localFilesystemCommand($connection, $stageCommand)
+            );
+        }
+
+        $mkdir = $this->runCommandWithExitCode($connection, "mkdir -p " . escapeshellarg($directory) . " 2>&1");
+        $put = false;
+        $putMessage = "";
+        if (($mkdir["exit_code"] ?? 1) === 0 && is_file($sourcePath) && is_readable($sourcePath)) {
+            $contents = file_get_contents($sourcePath);
+            if ($contents !== false) {
+                $encoded = base64_encode($contents);
+                $base64Path = $file . ".b64";
+                $reset = $this->runCommandWithExitCode($connection, ": > " . escapeshellarg($base64Path) . " 2>&1");
+                if (($reset["exit_code"] ?? 1) === 0) {
+                    $put = true;
+                    foreach (str_split($encoded, 60000) as $chunk) {
+                        $chunkWrite = $this->runCommandWithExitCode($connection, "printf %s " . escapeshellarg($chunk) . " >> " . escapeshellarg($base64Path) . " 2>&1");
+                        if (($chunkWrite["exit_code"] ?? 1) !== 0) {
+                            $put = false;
+                            $putMessage = $chunkWrite["clean_output"] ?: ($chunkWrite["raw_output"] ?: "remote base64 chunk write failed");
+                            break;
+                        }
+                    }
+                    if ($put) {
+                        $decode = $this->runCommandWithExitCode(
+                            $connection,
+                            "base64 -d " . escapeshellarg($base64Path) . " > " . escapeshellarg($file)
+                                . " && rm -f " . escapeshellarg($base64Path)
+                                . " && chmod 644 " . escapeshellarg($file)
+                                . " 2>&1"
+                        );
+                        $put = (($decode["exit_code"] ?? 1) === 0);
+                        if (!$put) {
+                            $putMessage = $decode["clean_output"] ?: ($decode["raw_output"] ?: "remote base64 decode failed");
+                        }
+                    }
+                } else {
+                    $putMessage = $reset["clean_output"] ?: ($reset["raw_output"] ?: "remote base64 stage file could not be created");
+                }
+            } else {
+                $putMessage = "source file could not be read";
+            }
+        } else {
+            $putMessage = $mkdir["clean_output"] ?: ($mkdir["raw_output"] ?: "remote staging directory could not be created");
+        }
+        return [
+            "exit_code" => $put ? 0 : 1,
+            "clean_output" => $put ? "" : ($putMessage ?: "remote file staging failed"),
+            "raw_output" => $put ? "" : ($putMessage ?: "remote file staging failed"),
+        ];
     }
 }

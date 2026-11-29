@@ -1,3 +1,7 @@
+# 3.3.24 - 2026-11-28
+
+- Fetch and check public media through Hexa Core before staging it for WordPress import.
+
 # 3.3.23 - 2026-11-25
 
 - Allow one protected re-login for an eligible exact agent lease in NEEDS_LOGIN using the stored external WordPress binding (WPTOOLKIT-AUTH-001).

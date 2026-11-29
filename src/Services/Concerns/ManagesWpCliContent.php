@@ -2,6 +2,9 @@
 
 namespace hexa_package_wptoolkit\Services\Concerns;
 
+use hexa_core\Security\Http\OutboundHttpException;
+use hexa_core\Security\Http\OutboundHttpResponse;
+use hexa_core\Security\Http\SafeOutboundHttpClient;
 use hexa_package_whm\Models\WhmServer;
 
 trait ManagesWpCliContent
@@ -373,7 +376,7 @@ trait ManagesWpCliContent
     }
 
     /**
-     * Upload media to WordPress via wp-cli SSH (downloads URL to server, imports it).
+     * Fetch a public image through Core and import it with the target installation’s WP-CLI.
      *
      * @param WhmServer $server
      * @param int       $installId
@@ -413,7 +416,7 @@ trait ManagesWpCliContent
             return ['success' => false, 'message' => 'Unable to resolve WordPress install path for media import'];
         }
 
-        // Download inside the WordPress install path so wp-toolkit/wp-cli can actually see the file.
+        // Stage inside the install path so WP-CLI can read the verified file.
         $parsedPath = parse_url($imageUrl, PHP_URL_PATH) ?: '';
         $ext = pathinfo($parsedPath, PATHINFO_EXTENSION) ?: 'jpg';
         $ext = preg_replace('/[^a-zA-Z0-9].*/', '', $ext);
@@ -422,32 +425,54 @@ trait ManagesWpCliContent
         if (!preg_match('/\.\w{2,5}$/', $targetFilename)) $targetFilename .= '.' . $ext;
         $tmpDir = rtrim($installPath, '/') . '/.hexa-import-' . uniqid();
         $tmpFile = $tmpDir . '/' . $targetFilename;
-        $this->execWithConnection($connection, "mkdir -p " . escapeshellarg($tmpDir));
+        $download = tmpfile();
+        if ($download === false) {
+            return ['success' => false, 'message' => 'Unable to create a temporary file for media import.'];
+        }
+
+        try {
+            try {
+                $response = $this->downloadPublicMedia($imageUrl, $download);
+            } catch (OutboundHttpException) {
+                $response = null;
+            }
+            if (!$response?->successful() || $response->bodyBytes === 0) {
+                $this->generic->log('error', '[WpToolkit] Image download failed', [
+                    'url' => \Illuminate\Support\Str::limit($imageUrl, 100),
+                    'filename' => $targetFilename,
+                    'install_path' => $installPath,
+                ]);
+
+                return ['success' => false, 'message' => 'Failed to download image from: ' . \Illuminate\Support\Str::limit($imageUrl, 100)];
+            }
+            $localPath = stream_get_meta_data($download)['uri'];
+            $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($localPath);
+            if (!isset(self::WP_IMPORT_IMAGE_EXTENSIONS[$mime])) {
+                return ['success' => false, 'message' => 'Downloaded file is not an allowed WordPress image (detected ' . ($mime ?: 'unknown') . '). Use a direct image URL, not a preview page URL.'];
+            }
+
+            $copy = $this->stageLocalMediaFile($connection, $localPath, $tmpDir, $tmpFile);
+        } finally {
+            fclose($download);
+        }
+
+        $stagedSize = trim($this->execWithConnection($connection, $this->localFilesystemCommand(
+            $connection,
+            "stat -c%s " . escapeshellarg($tmpFile) . " 2>/dev/null || echo 0",
+        )));
+        if (($copy['exit_code'] ?? 1) !== 0 || (int) $stagedSize !== $response->bodyBytes) {
+            $this->execWithConnection($connection, $this->localFilesystemCommand($connection, "rm -rf " . escapeshellarg($tmpDir)));
+
+            return ['success' => false, 'message' => 'Failed to stage the downloaded image for WordPress media import.'];
+        }
+
         $gdRequireFile = $this->stageGdImageEditorRequire($connection, $tmpDir);
         $gdRequireArg = $gdRequireFile !== "" ? " --require=" . escapeshellarg($gdRequireFile) : "";
-        $curlCmd = "curl -fsSL --compressed --connect-timeout 8 --max-time 25 -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0' -o "
-            . escapeshellarg($tmpFile)
-            . " "
-            . escapeshellarg($imageUrl)
-            . " && chmod 644 "
-            . escapeshellarg($tmpFile)
-            . " 2>/dev/null";
-        $this->execWithConnection($connection, $curlCmd);
-        $fileSize = trim($this->execWithConnection($connection, "stat -c%s " . escapeshellarg($tmpFile) . " 2>/dev/null || echo 0"));
-        if (!$fileSize || $fileSize === '0') {
-            $this->execWithConnection($connection, "rm -rf " . escapeshellarg($tmpDir));
-            $this->generic->log('error', '[WpToolkit] Image download failed', [
-                'url' => $imageUrl,
-                'filename' => $targetFilename,
-                'install_path' => $installPath,
-            ]);
-            return ['success' => false, 'message' => 'Failed to download image from: ' . \Illuminate\Support\Str::limit($imageUrl, 100)];
-        }
-        $this->generic->log('info', '[WpToolkit] Image downloaded', ['url' => \Illuminate\Support\Str::limit($imageUrl, 100), 'size' => $fileSize, 'filename' => $targetFilename]);
+        $this->generic->log('info', '[WpToolkit] Image downloaded', ['url' => \Illuminate\Support\Str::limit($imageUrl, 100), 'size' => $stagedSize, 'filename' => $targetFilename]);
 
-        $mediaProbe = $this->normalizeStagedImageForWpImport($connection, $tmpDir, $tmpFile, $targetFilename);
+        $mediaProbe = $this->normalizeStagedImageForWpImport($connection, $tmpDir, $tmpFile, $targetFilename, true);
         if (!($mediaProbe['success'] ?? false)) {
-            $this->execWithConnection($connection, "rm -rf " . escapeshellarg($tmpDir));
+            $this->execWithConnection($connection, $this->localFilesystemCommand($connection, "rm -rf " . escapeshellarg($tmpDir)));
             return ['success' => false, 'message' => (string) ($mediaProbe['message'] ?? 'Downloaded file is not an allowed WordPress image.')];
         }
         $tmpFile = (string) $mediaProbe['path'];
@@ -467,7 +492,7 @@ trait ManagesWpCliContent
             . $descriptionArg
             . " --porcelain 2>&1";
         $import = $this->runCommandWithExitCode($connection, $cmd);
-        $this->execWithConnection($connection, "rm -rf " . escapeshellarg($tmpDir));
+        $this->execWithConnection($connection, $this->localFilesystemCommand($connection, "rm -rf " . escapeshellarg($tmpDir)));
 
         $output = '';
         foreach ($import['lines'] as $line) {
@@ -546,5 +571,16 @@ trait ManagesWpCliContent
             'tmp_file' => $tmpFile,
         ]);
         return ['success' => false, 'message' => 'wp-cli media import failed: ' . \Illuminate\Support\Str::limit($cleanOutput ?: 'unknown error', 300)];
+    }
+
+    /** @param resource $destination */
+    protected function downloadPublicMedia(string $url, $destination): OutboundHttpResponse
+    {
+        return app(SafeOutboundHttpClient::class)->downloadToStream($url, $destination, 16777216, [
+            'connect_timeout' => 8,
+            'timeout' => 25,
+            'max_redirects' => 5,
+            'headers' => ['User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0'],
+        ]);
     }
 }

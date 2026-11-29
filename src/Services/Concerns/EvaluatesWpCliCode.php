@@ -9,6 +9,16 @@ use phpseclib3\Net\SSH2;
 
 trait EvaluatesWpCliCode
 {
+    private const WP_IMPORT_IMAGE_EXTENSIONS = [
+        'image/jpeg' => 'jpg',
+        'image/pjpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/gif' => 'gif',
+        'image/webp' => 'webp',
+        'image/svg+xml' => 'svg',
+        'image/avif' => 'avif',
+    ];
+
     public function wpCliEval(\hexa_package_whm\Models\WhmServer $server, int $installId, string $php, ?int $timeout = null): array
     {
         $ssh = $this->getConnection($server);
@@ -257,15 +267,7 @@ trait EvaluatesWpCliCode
         $command = "file -b --mime-type " . escapeshellarg($tmpFile) . " 2>/dev/null || true";
         $mimeOutput = trim($this->execWithConnection($connection, $useLocalFilesystem ? $this->localFilesystemCommand($connection, $command) : $command));
         $mime = strtolower(trim((string) (preg_split('/\R/', $mimeOutput)[0] ?? '')));
-        $allowed = [
-            'image/jpeg' => 'jpg',
-            'image/pjpeg' => 'jpg',
-            'image/png' => 'png',
-            'image/gif' => 'gif',
-            'image/webp' => 'webp',
-            'image/svg+xml' => 'svg',
-            'image/avif' => 'avif',
-        ];
+        $allowed = self::WP_IMPORT_IMAGE_EXTENSIONS;
 
         if (!isset($allowed[$mime])) {
             $detected = $mime !== '' ? $mime : 'unknown';
