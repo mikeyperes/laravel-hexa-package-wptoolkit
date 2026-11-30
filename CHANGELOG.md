@@ -1,3 +1,7 @@
+# 3.3.27 - 2026-11-29
+
+- Use the latest successful plugin count from the previous seven days when the prior day was missed.
+
 # 3.3.26 - 2026-11-29
 
 - Add a nightly, read-only WordPress active-plugin count monitor with daily snapshots and system email alerts.

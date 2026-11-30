@@ -17,6 +17,7 @@ final class ActivePluginCountMonitor
     private const TABLE = 'wptoolkit_active_plugin_counts';
     private const READ_TIMEOUT_SECONDS = 20;
     private const MINIMUM_PLUGIN_DROP = 5;
+    private const BASELINE_DAYS = 7;
 
     /** Reuse the installation inventory and system mail transport. */
     public function __construct(
@@ -39,12 +40,12 @@ final class ActivePluginCountMonitor
         return $result;
     }
 
-    /** Check the active WHM fleet and retain the two days used in comparisons. */
+    /** Check the active WHM fleet and retain daily counts for the comparison window. */
     private function collect(?int $serverId, ?int $installationId): array
     {
-        $now = Carbon::now('UTC')->subHours(5);
+        $now = Carbon::now('-05:00');
         $today = $now->toDateString();
-        $yesterday = $now->copy()->subDay()->toDateString();
+        $windowStart = $now->copy()->subDays(self::BASELINE_DAYS)->toDateString();
         $servers = WhmServer::query()->where('is_active', true)
             ->when($serverId !== null, fn ($query) => $query->whereKey($serverId))
             ->orderBy('id')->get();
@@ -69,7 +70,12 @@ final class ActivePluginCountMonitor
             }
 
             $samples = DB::table(self::TABLE)->where('server_id', $server->getKey());
-            $previous = (clone $samples)->where('observed_on', $yesterday)->pluck('active_count', 'installation_id');
+            // Summary: Each installation uses its latest successful count in the last seven days.
+            // Issue: A failed scan yesterday hid drops on sites with an older successful count.
+            // Solution: Skip missing days and pick each site's newest prior sample within the window.
+            $previous = (clone $samples)->where('observed_on', '>=', $windowStart)->where('observed_on', '<', $today)
+                ->orderByDesc('observed_on')->get(['installation_id', 'active_count', 'observed_on'])
+                ->unique('installation_id')->keyBy('installation_id');
             $notified = (clone $samples)->where('observed_on', $today)->whereNotNull('alerted_at')->pluck('installation_id')->flip();
             $matched = false;
 
@@ -103,10 +109,14 @@ final class ActivePluginCountMonitor
                 }
 
                 $result['servers'][$server->name]['compared']++;
-                $priorCount = (int) $previous->get($id);
+                $baseline = $previous->get($id);
+                $priorCount = (int) $baseline->active_count;
                 $drop = $priorCount - $count;
                 if (! $notified->has($id) && ($drop >= self::MINIMUM_PLUGIN_DROP || $drop * 2 > $priorCount)) {
-                    $drops[] = ['key' => $key, 'label' => $label, 'server' => $server->name, 'before' => $priorCount, 'after' => $count];
+                    $drops[] = [
+                        'key' => $key, 'label' => $label, 'server' => $server->name,
+                        'before' => $priorCount, 'after' => $count, 'baseline_date' => $baseline->observed_on,
+                    ];
                 }
             }
 
@@ -126,7 +136,7 @@ final class ActivePluginCountMonitor
             }
         }
 
-        DB::table(self::TABLE)->where('observed_on', '<', $yesterday)->delete();
+        DB::table(self::TABLE)->where('observed_on', '<', $windowStart)->delete();
 
         return $result;
     }
@@ -173,17 +183,18 @@ final class ActivePluginCountMonitor
 
         [$first, $cc] = array_pad(explode(', ', $to, 2), 2, null);
         $lines = array_map(static fn (array $drop) => sprintf(
-            '<li>%s (server %s, installation #%d): %d to %d active plugins</li>',
+            '<li>%s (server %s, installation #%d): %d to %d active plugins (baseline %s EST)</li>',
             e($drop['label']),
             e($drop['server']),
             $drop['key']['installation_id'],
             $drop['before'],
             $drop['after'],
+            e($drop['baseline_date']),
         ), $drops);
         $delivery = $this->mail->send(
             to: $first,
             subject: "WordPress active-plugin count dropped on {$date}",
-            body: '<p>WordPress installations with a sudden drop since yesterday:</p><ul>' . implode('', $lines) . '</ul>',
+            body: '<p>WordPress installations with a sudden drop since their last successful check:</p><ul>' . implode('', $lines) . '</ul>',
             cc: $cc,
             context: 'wptoolkit_active_plugin_drop',
         );

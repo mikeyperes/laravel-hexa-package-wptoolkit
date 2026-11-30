@@ -15,7 +15,7 @@ final class CheckActivePluginCountsCommand extends Command
         . ' {--server= : Only check this WHM server ID}'
         . ' {--installation= : Only check this WP Toolkit installation ID, with --server}';
 
-    protected $description = 'Check stored WordPress active-plugin counts and alert on a drop since yesterday';
+    protected $description = 'Check stored WordPress active-plugin counts and alert on a drop from the latest successful count';
 
     /** Validate the optional target and report both coverage and failures. */
     public function handle(ActivePluginCountMonitor $monitor): int
@@ -39,7 +39,7 @@ final class CheckActivePluginCountsCommand extends Command
 
         $this->line("Observation date: {$result['sample_date']} EST");
         foreach ($result['servers'] as $name => $coverage) {
-            $this->line("{$name}: {$coverage['checked']} checked, {$coverage['compared']} compared with yesterday.");
+            $this->line("{$name}: {$coverage['checked']} checked, {$coverage['compared']} compared with a baseline from the previous seven days.");
         }
         $this->line("Active-plugin drops alerted: {$result['alerts']}.");
         foreach ($result['errors'] as $error) {

@@ -14,9 +14,9 @@
 
 ## Nightly active-plugin count check
 
-Code runs `wptoolkit:check-active-plugin-counts` through Cron Manager at 03:00 EST. Scheduling is opt-in per consuming app through the `wptoolkit_active_plugin_monitor_enabled` Core setting. The command inventories every active WHM server and reads each WP Toolkit installation’s stored `active_plugins` option before WordPress loads. It saves successful counts for today and yesterday in `wptoolkit_active_plugin_counts`.
+Code runs `wptoolkit:check-active-plugin-counts` through Cron Manager at 03:00 EST. Scheduling is opt-in per consuming app through the `wptoolkit_active_plugin_monitor_enabled` Core setting. The command inventories every active WHM server and reads each WP Toolkit installation’s stored `active_plugins` option before WordPress loads. It saves successful counts in `wptoolkit_active_plugin_counts` for today and the previous seven days.
 
-A drop of at least five plugins or more than half yesterday’s count sends one digest through the configured system email route. Invalid or unreadable counts appear as command errors and are excluded from comparisons. Each installation can alert once per observation date. The first successful read establishes a baseline.
+The command compares today’s count with the most recent successful count from the previous seven days. A drop of at least five plugins or more than half the earlier count sends one digest through the configured system email route. Invalid or unreadable counts appear as command errors and are excluded from comparisons. Each installation can alert once per observation date. The first successful read establishes a baseline.
 
 Run a sweep from Code with `hexa-run code -- php artisan wptoolkit:check-active-plugin-counts`. For a focused read, add `--server=<WHM server ID> --installation=<WP Toolkit installation ID>`.
 
