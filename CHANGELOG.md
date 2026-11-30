@@ -1,3 +1,7 @@
+# 3.3.26 - 2026-11-29
+
+- Add a nightly, read-only WordPress active-plugin count monitor with daily snapshots and system email alerts.
+
 # 3.3.25 - 2026-11-28
 
 - Update the WP-CLI and one-click login tests to match the current install-path, CLI PHP, and redirect behavior.

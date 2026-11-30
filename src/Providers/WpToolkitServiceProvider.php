@@ -2,6 +2,9 @@
 
 namespace hexa_package_wptoolkit\Providers;
 
+use hexa_core\CronManager\Services\CronManagerService;
+use hexa_core\Models\Setting;
+use hexa_package_wptoolkit\Console\Commands\CheckActivePluginCountsCommand;
 use Illuminate\Support\ServiceProvider;
 use hexa_package_wptoolkit\Services\WpToolkitService;
 use hexa_core\Services\PackageRegistryService;
@@ -36,7 +39,18 @@ class WpToolkitServiceProvider extends ServiceProvider
                 \hexa_package_wptoolkit\Console\Commands\MediaScanCommand::class,
                 \hexa_package_wptoolkit\Console\Commands\LoginCommand::class,
                 \hexa_package_wptoolkit\Console\Commands\RegisterUnlistedCommand::class,
+                CheckActivePluginCountsCommand::class,
             ]);
+        }
+
+        // One app owns fleet alerting, even when several apps share the Toolkit package.
+        if (class_exists(CronManagerService::class) && Setting::getValue('wptoolkit_active_plugin_monitor_enabled', '0') === '1') {
+            app(CronManagerService::class)->register(
+                'wptoolkit',
+                CheckActivePluginCountsCommand::NAME,
+                '0 8 * * *',
+                'Check WordPress active-plugin counts at 03:00 EST and alert on a sudden drop.',
+            );
         }
 
         // A full sweep for sites WP Toolkit never listed, in the background, at most once every 14 days.

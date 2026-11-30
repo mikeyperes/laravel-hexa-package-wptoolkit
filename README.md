@@ -12,6 +12,14 @@
 - Caches installation and native command metadata through the existing persistent state owner.
 - Returns execution status and output to the shared WordPress package; callers retain their own action authorization and mutation checks.
 
+## Nightly active-plugin count check
+
+Code runs `wptoolkit:check-active-plugin-counts` through Cron Manager at 03:00 EST. Scheduling is opt-in per consuming app through the `wptoolkit_active_plugin_monitor_enabled` Core setting. The command inventories every active WHM server and reads each WP Toolkit installation’s stored `active_plugins` option before WordPress loads. It saves successful counts for today and yesterday in `wptoolkit_active_plugin_counts`.
+
+A drop of at least five plugins or more than half yesterday’s count sends one digest through the configured system email route. Invalid or unreadable counts appear as command errors and are excluded from comparisons. Each installation can alert once per observation date. The first successful read establishes a baseline.
+
+Run a sweep from Code with `hexa-run code -- php artisan wptoolkit:check-active-plugin-counts`. For a focused read, add `--server=<WHM server ID> --installation=<WP Toolkit installation ID>`.
+
 ## Local execution
 
 On a same-host application, the existing noninteractive privilege bridge executes local Toolkit commands when available. Runtime probes use that same context, so root-only vendor launchers do not force an unnecessary SSH fallback. Native commands reuse the installation-owner and CLI-PHP resolver, verifying the local application PHP installation before shell PATH and caching only commands with an explicit CLI interpreter; failed author commands are never cached as empty success. No vendor permissions or stored SSH credentials are changed; an unavailable bridge or failed probe remains a failure.

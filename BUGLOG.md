@@ -3,6 +3,13 @@
 Permanent record of critical and high-severity defects in the reusable WP
 Toolkit package.
 
+## WPTOOLKIT-ACTIVE-PLUGINS-001 — Plugin activation list narrowed during an unattended vendor update
+
+- **Severity:** High.
+- **Impact:** A production WordPress installation dropped from 36 active plugins to two. Features depending on the removed activations stopped rendering.
+- **Evidence:** A database change and the vendor's update log place the write immediately after an update attempt timed out. The exact PHP caller remains unverified.
+- **Mitigation:** Disable automatic plugin updates on installations affected by the policy change. The nightly monitor compares stored activation counts and alerts if another sudden loss occurs.
+
 ## WPTOOLKIT-AUTH-001 — Protected re-login refused agent-owned external WordPress profiles
 
 - **Severity:** High.
