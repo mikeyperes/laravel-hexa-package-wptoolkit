@@ -17,7 +17,7 @@ class LoginCommand extends Command
         {--wp-user= : Explicit WordPress administrator}
         {--reseller= : Explicit WHM reseller}';
 
-    protected $description = 'Generate 60-minute single-use login links using the existing WP Toolkit and WHM services.';
+    protected $description = 'Generate single-use WordPress login links with the configured lifetime or request cPanel and WHM links.';
 
     public function handle(WpToolkitService $toolkit, WhmService $whm): int
     {

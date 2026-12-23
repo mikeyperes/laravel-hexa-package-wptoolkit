@@ -15,7 +15,7 @@ trait ManagesLogins
      * Generate a one-click WordPress admin login URL.
      *
      * Deploys a temporary mu-plugin that auto-authenticates and self-deletes
-     * after use or TTL expiry.
+     * after use or expiry. The WordPress link lifetime comes from wptoolkit.login_ttl_seconds.
      *
      * @param WhmServer $server    The WHM server
      * @param string    $wpPath    Full path to WordPress install
@@ -66,7 +66,7 @@ trait ManagesLogins
         $connection = $ssh['connection'];
 
         $token = bin2hex(random_bytes(32));
-        $ttl = 3600; // 60 minutes
+        $ttl = (int) config('wptoolkit.login_ttl_seconds');
         $expiry = time() + $ttl;
 
         $muPlugin = <<<'PHP'
@@ -275,7 +275,7 @@ PHP);
     /**
      * Generate a one-click cPanel login URL for a cPanel account.
      *
-     * Issues a 60-minute single-use link; WhmService creates the native session on click.
+     * The WHM package sets link expiry and creates the cPanel session on click.
      *
      * @param WhmServer $server   The WHM server
      * @param string    $username The cPanel username
@@ -293,7 +293,7 @@ PHP);
     /**
      * Generate a one-click WHM reseller login URL.
      *
-     * Issues a 60-minute single-use link for a fresh WHM session on click.
+     * The WHM package sets link expiry and creates the reseller session on click.
      *
      * @param WhmServer $server   The WHM server
      * @param string    $username The reseller username

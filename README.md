@@ -2,7 +2,7 @@
 
 ## Features
 
-- Use `wptoolkit:login <domain> --redirect=<full URL or path>` for one combined login-and-destination link in `links.wordpress.url`, with the resolved `target`. Full URLs must be on the same site. Root-relative paths target the front end or admin; bare paths retain legacy admin-relative behavior. Append `&redirect_to=<URL-encoded URL or path>` at click time to override the baked destination. WordPress validates it and restricts it to the same site, falling back to the baked target and then the dashboard. Links remain single use and expire after 60 minutes.
+- Use `wptoolkit:login <domain> --redirect=<full URL or path>` for one combined login-and-destination link in `links.wordpress.url`, with the resolved `target`. Full URLs must be on the same site. Root-relative paths target the front end or admin; bare paths retain legacy admin-relative behavior. Append `&redirect_to=<URL-encoded URL or path>` at click time to override the baked destination. WordPress validates it and restricts it to the same site, falling back to the baked target and then the dashboard. WordPress links are single-use and expire after 12 hours by default.
 
 - Recovers eligible external WordPress automation profiles using the existing protected credential binding, with one protected re-login attempt per agent lease.
 - Reuses protected WHM connections to inventory WordPress installations and their owning accounts.
@@ -11,6 +11,12 @@
 - Resolves native plugin-loaded WP-CLI commands under the installation owner and preserves a CLI PHP interpreter.
 - Caches installation and native command metadata through the existing persistent state owner.
 - Returns execution status and output to the shared WordPress package; callers retain their own action authorization and mutation checks.
+
+## Login link lifetime
+
+The package setting `wptoolkit.login_ttl_seconds` controls both the temporary WordPress login file’s expiry and `links.wordpress.expires_in` in the JSON response. The default is 43,200 seconds (12 hours). To change it for new links, set `WPTOOLKIT_LOGIN_TTL_SECONDS` to a positive number of seconds and refresh Laravel’s configuration cache if enabled. The file deletes itself on use or when WordPress next loads after expiry.
+
+The WHM package sets the lifetime of cPanel and WHM links. Changing the WordPress link lifetime does not change those links or any signed-in session.
 
 ## Nightly active-plugin count check
 

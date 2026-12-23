@@ -13,7 +13,10 @@ return [
     | Version
     |--------------------------------------------------------------------------
     */
-    'version' => '3.3.27',
+    'version' => '3.3.28',
+
+    // Lifetime in seconds for newly issued single-use WordPress links.
+    'login_ttl_seconds' => (int) env('WPTOOLKIT_LOGIN_TTL_SECONDS', 43200),
 
     /*
     |--------------------------------------------------------------------------

@@ -5,8 +5,9 @@ namespace Tests\Unit;
 use hexa_package_whm\Models\WhmServer;
 use hexa_package_wptoolkit\Services\Concerns\ManagesLogins;
 use hexa_package_wptoolkit\Support\LocalShellConnection;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
+/** Verify login links against the package configuration without writing to a site. */
 class WordPressLoginUrlGenerationTest extends TestCase
 {
     public function test_login_bootstrap_requires_an_absolute_account_path(): void
@@ -24,6 +25,41 @@ class WordPressLoginUrlGenerationTest extends TestCase
         $this->assertFalse($result['success']);
         $this->assertStringContainsString('absolute path', $result['error']);
         $this->assertSame([], $harness->commands);
+    }
+
+    /** Verify both the reported lifetime and the expiry enforced by the generated login file. */
+    public function test_wordpress_login_uses_the_default_and_configured_lifetime(): void
+    {
+        $this->assertSame(43200, config('wptoolkit.login_ttl_seconds'));
+
+        $this->assertLoginLifetime(43200);
+
+        config()->set('wptoolkit.login_ttl_seconds', 907);
+        $this->assertLoginLifetime(907);
+    }
+
+    /** Allow for the second to roll over while the login file is being generated. */
+    private function assertLoginLifetime(int $seconds): void
+    {
+        $harness = new WordPressLoginHarness();
+        $started = time();
+        $result = $harness->generateWordPressLoginUrl(
+            new WhmServer(['name' => 'Local']),
+            '/home/client/public_html',
+            'client',
+            'administrator',
+            'https://example.com'
+        );
+        $finished = time();
+
+        $this->assertTrue($result['success']);
+        $this->assertSame($seconds, $result['expires_in']);
+        $plugin = $harness->loginFile();
+        $this->assertSame(1, preg_match('/\$expiry = (\d+);/', $plugin, $matches));
+        $expiry = (int) $matches[1];
+        $this->assertGreaterThanOrEqual($started + $seconds, $expiry);
+        $this->assertLessThanOrEqual($finished + $seconds, $expiry);
+        $this->assertStringContainsString('if (time() > '.$expiry.') { @unlink(__FILE__); }', $plugin);
     }
 
     public function test_login_bootstrap_is_verified_concurrency_safe_and_uncached(): void
@@ -52,8 +88,7 @@ class WordPressLoginUrlGenerationTest extends TestCase
         $this->assertStringNotContainsString('/hws-auto-login.php', $command);
         $this->assertStringContainsString('test -s', $command);
 
-        preg_match("/printf %s '([^']+)' \\| base64 -d/", $command, $matches);
-        $plugin = base64_decode($matches[1] ?? '', true);
+        $plugin = $harness->loginFile();
         $this->assertIsString($plugin);
         $this->assertStringContainsString('hash_equals($token, $provided_token)', $plugin);
         $this->assertStringContainsString("\$validate('https://example.com/wp-admin/post.php?post=42&action=edit', admin_url())", $plugin);
@@ -110,6 +145,13 @@ class WordPressLoginHarness
             {
             }
         };
+    }
+
+    /** Decode the intercepted write so assertions inspect the file WordPress would load. */
+    public function loginFile(): string
+    {
+        preg_match("/printf %s '([^']+)' \\| base64 -d/", $this->commands[0], $matches);
+        return base64_decode($matches[1] ?? '', true) ?: '';
     }
 
     public function getConnection(WhmServer $server): array

@@ -1,3 +1,7 @@
+# 3.3.28 - 2026-12-22
+
+- Make the single-use WordPress login lifetime configurable with `WPTOOLKIT_LOGIN_TTL_SECONDS`. New links default to 12 hours (43,200 seconds). The WHM package still sets cPanel and WHM link expiry.
+
 # 3.3.27 - 2026-11-29
 
 - Use the latest successful plugin count from the previous seven days when the prior day was missed.
