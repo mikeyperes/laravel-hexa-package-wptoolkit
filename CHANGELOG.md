@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.3.31 - 2026-12-27
+- Added: the settings page turns the nightly count of active plugins on or off. It could be changed only in the database. Turned on, the count is scheduled at once.
+- Added: saving the settings is written to the activity log.
+- Changed: the settings are in one column.
+
 ## 3.3.30 - 2026-12-27
 - Changed: `composer.json` declares Hexa Core `^11.5.28`, the lowest version that holds everything this package calls. It was used without being declared.
 - Changed: `composer.json` declares `phpseclib/phpseclib` `^3.0`, which the connection to a server uses.

@@ -23,6 +23,7 @@ function wpToolkitSettingsPage() {
             local_binary_path: config.settings.local_binary_path || '',
             remote_binary_path: config.settings.remote_binary_path || '',
             probe_timeout: config.settings.probe_timeout || 8,
+            watch_active_plugins: config.settings.watch_active_plugins === true,
         },
 
         async postJson(url, payload) {
@@ -54,6 +55,7 @@ function wpToolkitSettingsPage() {
                     local_binary_path: this.form.local_binary_path,
                     remote_binary_path: this.form.remote_binary_path,
                     probe_timeout: Number(this.form.probe_timeout || 8),
+                    watch_active_plugins: this.form.watch_active_plugins,
                 };
                 const data = await this.postJson(this.routes.saveSettings, payload);
                 this.settingsMessage = data.message || 'Saved.';

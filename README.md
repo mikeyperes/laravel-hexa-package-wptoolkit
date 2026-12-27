@@ -8,7 +8,7 @@ Finds every WordPress site on our hosting servers through WP Toolkit, makes logi
 - Package slug: `wptoolkit`
 - Composer name: `hexawebsystems/laravel-hexa-package-wptoolkit`
 - PHP namespace: `hexa_package_wptoolkit`
-- Version: `3.3.30`
+- Version: `3.3.31`
 - Installed on: Billing, Code, Publish
 
 ## Required packages and tools
@@ -52,7 +52,7 @@ Toolkit versions may return fullPath or a home-relative path from --info. Native
 
 ### Nightly count of active plugins
 
-Code runs `wptoolkit:check-active-plugin-counts` through Cron Manager at 03:00 EST. Scheduling is opt-in per consuming app through the `wptoolkit_active_plugin_monitor_enabled` Core setting. The command inventories every active WHM server and reads each WP Toolkit installation’s stored `active_plugins` option before WordPress loads. It saves successful counts in `wptoolkit_active_plugin_counts` for today and the previous seven days.
+Code runs `wptoolkit:check-active-plugin-counts` through Cron Manager at 03:00 EST. Each app turns it on or off on the settings page. Main file: `src/Services/ActivePluginCountSchedule.php`. The command inventories every active WHM server and reads each WP Toolkit installation’s stored `active_plugins` option before WordPress loads. It saves successful counts in `wptoolkit_active_plugin_counts` for today and the previous seven days.
 
 The command compares today’s count with the most recent successful count from the previous seven days. A drop of at least five plugins or more than half the earlier count sends one digest through the configured system email route. Invalid or unreadable counts appear as command errors and are excluded from comparisons. Each installation can alert once per observation date. The first successful read establishes a baseline.
 
@@ -94,8 +94,7 @@ Changed on the dashboard, `/wp-toolkit`:
 - `wptoolkit_local_hosts`: the addresses that are this server itself.
 - `wptoolkit_local_binary_path`, `wptoolkit_remote_binary_path`: where WP Toolkit is, when it is not found by itself.
 - `wptoolkit_probe_timeout`: how long a check may take.
-
-Not on a page: `wptoolkit_active_plugin_monitor_enabled` (`1` in the one app that watches the plugins). The alert goes to Core's `system_email_recipients`.
+- `wptoolkit_active_plugin_monitor_enabled`: whether this app runs the nightly count of active plugins. Default: off. Turn it on in one app only. The alert goes to Core's `system_email_recipients`.
 
 `config/wptoolkit.php` holds `version`, `login_ttl_seconds`, `clone_timeout` (900 seconds: the longest a copy of a site may take), and the defaults of the settings above:
 
@@ -121,7 +120,7 @@ Two contracts an app can fill:
 
 - The hosting servers, by SSH or on this server itself, and through them WP Toolkit and WP-CLI.
 - `WhmService`, `WhmServer` and `HostingAccount` of WHM; `BrowserWorkerBridgeContract` of Browser Worker.
-- Hexa Core: `Setting`, `CredentialService`, `SafeOutboundHttpClient`, `EmailService`, `CronManagerService`, `GenericService`, `PackageAssetRegistry`, `PackageRegistryService` and `DocumentationService`.
+- Hexa Core: `Setting`, `ActivityLog`, `CredentialService`, `SafeOutboundHttpClient`, `EmailService`, `CronManagerService`, `GenericService`, `PackageAssetRegistry`, `PackageRegistryService` and `DocumentationService`.
 
 ## Code layout
 

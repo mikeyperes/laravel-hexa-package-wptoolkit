@@ -3,11 +3,13 @@
 namespace hexa_package_wptoolkit\Http\Controllers;
 
 use hexa_core\Http\Controllers\Controller;
+use hexa_core\Models\ActivityLog;
 use hexa_core\Models\Setting;
 use hexa_package_whm\Models\HostingAccount;
 use hexa_package_whm\Models\WhmServer;
 use hexa_package_wptoolkit\Contracts\AccountAccessPolicy;
 use hexa_package_wptoolkit\Contracts\SiteCatalog;
+use hexa_package_wptoolkit\Services\ActivePluginCountSchedule;
 use hexa_package_wptoolkit\Services\WpToolkitService;
 use hexa_package_wptoolkit\Support\WpToolkitInstallScope;
 use Illuminate\Http\Request;
@@ -373,6 +375,7 @@ class WpToolkitDashboardController extends Controller
         return response()->json($result);
     }
 
+    /** Save the settings page's form. */
     public function saveSettings(Request $request): JsonResponse
     {
         $this->authorizeAdministratorRequest($request);
@@ -383,6 +386,7 @@ class WpToolkitDashboardController extends Controller
             'local_binary_path' => 'nullable|string|max:1000',
             'remote_binary_path' => 'nullable|string|max:1000',
             'probe_timeout' => 'required|integer|min:2|max:60',
+            'watch_active_plugins' => 'sometimes|required|boolean',
         ]);
 
         Setting::setValue('wptoolkit_execution_mode', $validated['mode'], 'wptoolkit');
@@ -390,6 +394,11 @@ class WpToolkitDashboardController extends Controller
         Setting::setValue('wptoolkit_local_binary_path', trim((string) ($validated['local_binary_path'] ?? '')), 'wptoolkit');
         Setting::setValue('wptoolkit_remote_binary_path', trim((string) ($validated['remote_binary_path'] ?? '')), 'wptoolkit');
         Setting::setValue('wptoolkit_probe_timeout', (string) $validated['probe_timeout'], 'wptoolkit');
+        // A page opened before the switch existed sends none; the saved one stays.
+        if (array_key_exists('watch_active_plugins', $validated)) {
+            ActivePluginCountSchedule::save((bool) $validated['watch_active_plugins']);
+        }
+        ActivityLog::log('wptoolkit', 'settings_saved', 'WP Toolkit settings saved.', ['mode' => $validated['mode'], 'watch_active_plugins' => ActivePluginCountSchedule::isOn()]);
 
         return response()->json([
             'success' => true,

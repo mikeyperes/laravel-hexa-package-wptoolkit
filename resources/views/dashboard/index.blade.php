@@ -16,7 +16,7 @@
             <a :href="routes.raw" class="text-sm text-blue-600 hover:text-blue-700 font-medium">Open Raw Sandbox</a>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
+        <div class="space-y-4 mt-6">
             <label class="block">
                 <span class="text-sm font-medium text-gray-700">Execution Mode</span>
                 <select x-model="form.mode" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
@@ -31,7 +31,7 @@
                 <input x-model="form.probe_timeout" type="number" min="2" max="60" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
             </label>
 
-            <label class="block md:col-span-2">
+            <label class="block">
                 <span class="text-sm font-medium text-gray-700">Local Hosts</span>
                 <textarea x-model="form.local_hosts" rows="2" class="mt-1 w-full rounded-lg border-gray-300 text-sm font-mono" placeholder="51.81.93.236,publish.scalemypublication.com"></textarea>
                 <p class="text-xs text-gray-500 mt-1">Comma-separated hostnames or IPs that should count as “same host” for auto mode.</p>
@@ -45,6 +45,14 @@
             <label class="block">
                 <span class="text-sm font-medium text-gray-700">Remote Binary Path</span>
                 <input x-model="form.remote_binary_path" type="text" class="mt-1 w-full rounded-lg border-gray-300 text-sm font-mono" placeholder="/usr/local/bin/wp-toolkit">
+            </label>
+
+            <label class="flex items-start gap-3">
+                <input x-model="form.watch_active_plugins" type="checkbox" class="mt-0.5 rounded border-gray-300 text-blue-600">
+                <span>
+                    <span class="block text-sm font-medium text-gray-700">Count active plugins every night</span>
+                    <span class="block text-xs text-gray-500 mt-1">At 03:00 EST, counts the active plugins of every site and emails the system recipients when a site suddenly lost several. Turn it on in one app only.</span>
+                </span>
             </label>
         </div>
 

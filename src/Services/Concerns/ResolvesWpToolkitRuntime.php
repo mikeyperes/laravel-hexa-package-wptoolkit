@@ -4,6 +4,7 @@ namespace hexa_package_wptoolkit\Services\Concerns;
 
 use hexa_core\Models\Setting;
 use hexa_package_whm\Models\WhmServer;
+use hexa_package_wptoolkit\Services\ActivePluginCountSchedule;
 
 trait ResolvesWpToolkitRuntime
 {
@@ -45,6 +46,7 @@ trait ResolvesWpToolkitRuntime
                 'wptoolkit_probe_timeout',
                 config('wptoolkit.diagnostics.probe_timeout', 8)
             )),
+            'watch_active_plugins' => ActivePluginCountSchedule::isOn(),
             'local_binary_candidates' => $this->candidatePaths('local'),
             'remote_binary_candidates' => $this->candidatePaths('remote'),
         ];
