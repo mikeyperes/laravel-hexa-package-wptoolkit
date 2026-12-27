@@ -1,3 +1,7 @@
+# 3.3.29 - 2026-12-26
+
+- Tests: running commands on this server itself moved here from Hexa Core. No code changed.
+
 # 3.3.28 - 2026-12-22
 
 - Make the single-use WordPress login lifetime configurable with `WPTOOLKIT_LOGIN_TTL_SECONDS`. New links default to 12 hours (43,200 seconds). The WHM package still sets cPanel and WHM link expiry.
