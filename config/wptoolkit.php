@@ -13,10 +13,13 @@ return [
     | Version
     |--------------------------------------------------------------------------
     */
-    'version' => '3.3.29',
+    'version' => '3.3.30',
 
     // Lifetime in seconds for newly issued single-use WordPress links.
     'login_ttl_seconds' => (int) env('WPTOOLKIT_LOGIN_TTL_SECONDS', 43200),
+
+    // The longest a copy of a site may take, in seconds. A longer general time limit wins.
+    'clone_timeout' => 900,
 
     /*
     |--------------------------------------------------------------------------

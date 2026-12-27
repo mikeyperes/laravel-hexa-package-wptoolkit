@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.3.30 - 2026-12-27
+- Changed: `composer.json` declares Hexa Core `^11.5.28`, the lowest version that holds everything this package calls. It was used without being declared.
+- Changed: `composer.json` declares `phpseclib/phpseclib` `^3.0`, which the connection to a server uses.
+- Added: the setting `clone_timeout` in the settings file, 900 seconds as before. The code read it, but the file did not name it.
+
 ## 3.3.29 - 2026-12-26
 - Changed: Tests: running commands on this server itself moved here from Hexa Core. No code changed.
 

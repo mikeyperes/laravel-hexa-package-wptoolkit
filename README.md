@@ -8,7 +8,7 @@ Finds every WordPress site on our hosting servers through WP Toolkit, makes logi
 - Package slug: `wptoolkit`
 - Composer name: `hexawebsystems/laravel-hexa-package-wptoolkit`
 - PHP namespace: `hexa_package_wptoolkit`
-- Version: `3.3.29`
+- Version: `3.3.30`
 - Installed on: Billing, Code, Publish
 
 ## Required packages and tools
@@ -16,7 +16,8 @@ Finds every WordPress site on our hosting servers through WP Toolkit, makes logi
 - PHP `^8.2`.
 - `hexawebsystems/laravel-hexa-package-whm`, any version: the servers, the hosting accounts and the connection to them.
 - `hexawebsystems/laravel-hexa-package-browser-worker`, any version: signs a browser session in to a WordPress site again.
-- Hexa Core: settings, encrypted credentials, guarded web requests (`SafeOutboundHttpClient`), scheduled jobs, email, sign-in checks, page scripts, documentation page and the package list. Not declared in `composer.json`.
+- `hexawebsystems/laravel-hexa-core` `^11.5.28`: settings, encrypted credentials, guarded web requests (`SafeOutboundHttpClient`), scheduled jobs, email, sign-in checks, page scripts, documentation page and the package list.
+- `phpseclib/phpseclib` `^3.0`: the connection to a server.
 - WP Toolkit and WP-CLI on the hosting servers.
 
 ## Features
@@ -96,7 +97,7 @@ Changed on the dashboard, `/wp-toolkit`:
 
 Not on a page: `wptoolkit_active_plugin_monitor_enabled` (`1` in the one app that watches the plugins). The alert goes to Core's `system_email_recipients`.
 
-`config/wptoolkit.php` holds `version`, `login_ttl_seconds`, and the defaults of the settings above:
+`config/wptoolkit.php` holds `version`, `login_ttl_seconds`, `clone_timeout` (900 seconds: the longest a copy of a site may take), and the defaults of the settings above:
 
 - `ssh`: `WPTOOLKIT_SSH_TIMEOUT` (120) and `WPTOOLKIT_SSH_PORT` (22).
 - `execution`: `WPTOOLKIT_EXECUTION_MODE`, `WPTOOLKIT_LOCAL_HOSTS`, `WPTOOLKIT_FORCE_LOCAL_IN_PRODUCTION` and `WPTOOLKIT_REQUIRE_PRIVILEGE_BRIDGE`.
